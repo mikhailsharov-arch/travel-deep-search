@@ -53,6 +53,41 @@
       "default_guests": null,
       "verified": "2026-10-08",
       "note": "The link must carry the hotel's aid and iindex; the dates show only in the search boxes."
+    },
+    {
+      "name": "Hoteliers.Guru",
+      "hosts": [
+        "ibe.hoteliers.guru"
+      ],
+      "path": "/ibe/search-room-rate",
+      "params": {
+        "check_in": "{check_in}",
+        "check_out": "{check_out}",
+        "chknoofroom": "1",
+        "total_child[]": "0"
+      },
+      "guests_param": "total_adult[]",
+      "default_guests": null,
+      "verified": "2026-12-20",
+      "note": "The link must carry the hotel's hotel_id. The page loads in 40-45 s: use --page-timeout-s 60. A 'no room available' that repeats on control dates weeks away means the hotel does not sell through this engine: check another channel."
     }
-  ]
+  ],
+  "known_but_blocked": {
+    "about": "Deep-link templates seen live on 2026-12-20 that refuse a background browser (CAPTCHA, Access denied, Cloudflare). Do not read them with the script: give the user the filled link to open.",
+    "templates": [
+      {
+        "name": "SynXis",
+        "url": "https://be.synxis.com/?chain={chain}&hotel={hotel}&arrive={check_in}&depart={check_out}&adult={guests}&child=0&rooms=1&currency={currency}&locale=en-US"
+      },
+      {
+        "name": "Accor",
+        "url": "https://all.accor.com/booking/en/accor/hotel/{hotel_code}?dateIn={check_in}&nights={nights}&compositions={guests}",
+        "note": "Ignores currency=; shows the account currency, often EUR."
+      },
+      {
+        "name": "Minor Hotels (Anantara, Avani, NH)",
+        "url": "https://secure.minorhotels.com/?bc={brand}&hc={hotel}&language=en&date-format=DD/MM/YYYY&checkin={check_in:%d/%m/%Y}&nights={nights}&rooms=1&adults={guests}&children=0&infant=0"
+      }
+    ]
+  }
 }

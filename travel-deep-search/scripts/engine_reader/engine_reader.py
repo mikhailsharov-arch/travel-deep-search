@@ -146,7 +146,8 @@ PATTERNS = {
                r"\banimaux\b", r"\bsupplement", r"\blits? bebe"],
         "en": [r"\b(?:city|tourist|resort) tax\b", r"\bsave\b", r"\bparking\b",
                r"(?<!with )(?<!and )(?<!& )\bbreakfast\b(?! (?:is )?included)", r"\bpets?\b(?![- ]friendly)",
-               r"\bdogs?\b(?![- ]friendly)", r"\banimal", r"\bsupplement", r"\bcots?\b", r"\bcribs?\b"],
+               r"\bdogs?\b(?![- ]friendly)", r"\banimal", r"\bsupplement", r"\bcots?\b", r"\bcribs?\b",
+               r"\bper child\b", r"\bchild(?:ren)?\b", r"\bextra (?:bed|person|adult)\b"],
         "ru": [r"туристическ\w* (?:сбор|налог)", r"\bэкономия\b", r"\bпарковк", r"\bживотн",
                r"(?<!с )(?<!и )\bзавтрак\w*\b(?! включ)", r"\bдоплат", r"\bдетская кроватк"],
     },
@@ -198,7 +199,10 @@ N_NIGHTS = re.compile(r"\b(\d{1,2})\s?" + NIGHTS_WORD)
 # "184" on one line and "EURnight" on the next: the amount and its currency, split by the layout.
 BARE_AMOUNT = re.compile(r"^\d{1,5}(?:[.,]\d{1,2})?$")
 # Pages that refuse automated browsers. Checked only when a page shows no price and no statement.
-BLOCKED = re.compile(r"\b403 error\b|access is temporarily restricted|\bcaptcha\b|request blocked|access denied")
+BLOCKED = re.compile(r"\b403 error\b|access is temporarily restricted|\bcaptcha\b|request blocked|access denied"
+                     r"|performing security verification|verify you are human|verifies you are not a bot"
+                     r"|checking (?:if the site connection is secure|your browser)|just a moment\.\.\.")
+AVERAGE_NIGHT = re.compile(r"\b(?:avg|average)\b.{0,12}\bnight(?:ly)?\b|\bnightly\b|\bсредняя за ночь\b")
 # Calendar legends: one or two symbols, then "=" and the meaning ("× = No availability").
 LEGEND = re.compile(r"^\s*\S{1,2}\s*=\s*")
 # Other sites' prices, shown by some engines to prove theirs is lower. Folded, like the patterns.
@@ -214,11 +218,12 @@ def _alternation(names) -> str:
 _AMOUNT = r"(\d{1,3}(?:[.,\u00a0\u202f ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)"
 # Currencies the reader can price in (--currency). Symbols and codes as they appear after folding.
 CURRENCIES = {
-    "EUR": (r"€|\beur\b", r"€|\beuros?\b|\beur\b"),
-    "USD": (r"(?<![a-z])us\$|(?<![a-z$])\$|\busd\b", r"\busd\b|(?<![a-z])us\$|(?<![a-z$])\$"),
-    "THB": (r"฿|\bthb\b", r"฿|\bthb\b|\bbaht\b|бат"),
-    "SGD": (r"\bs\$|\bsgd\b", r"\bsgd\b|\bs\$"),
-    "RUB": (r"₽|\brub\b", r"₽|\brub\b|\bруб\.?|рублей|рубля"),
+    # (?<![a-z]) rather than \b: a code glued to the previous amount ("THB 9,848THB 8,371") still counts.
+    "EUR": (r"€|(?<![a-z])eur\b", r"€|(?<![a-z])euros?\b|(?<![a-z])eur\b"),
+    "USD": (r"(?<![a-z])us\$|(?<![a-z$])\$|(?<![a-z])usd\b", r"(?<![a-z])usd\b|(?<![a-z])us\$|(?<![a-z$])\$"),
+    "THB": (r"฿|(?<![a-z])thb\b", r"฿|(?<![a-z])thb\b|(?<![a-z])baht\b|бат"),
+    "SGD": (r"(?<![a-z])s\$|(?<![a-z])sgd\b", r"(?<![a-z])sgd\b|(?<![a-z])s\$"),
+    "RUB": (r"₽|(?<![a-z])rub\b", r"₽|(?<![a-z])rub\b|(?<![а-я])руб\.?|рублей|рубля"),
 }
 CURRENCY = "EUR"
 PRICES: list = []
@@ -376,6 +381,15 @@ def _joined_amounts(lines: list, folded: list) -> list:
     return out
 
 
+def _per_night_label(joined: list, index: int) -> bool:
+    """The line after an amount is a per-night label alone, with no amount of its own."""
+    if index + 1 >= len(joined):
+        return False
+    following = joined[index + 1][1].strip()
+    return (not _amounts(following) and len(following) <= 40
+            and (bool(AVERAGE_NIGHT.search(following)) or any(p.search(following) for p in PER_NIGHT)))
+
+
 def room_price(lines: list, trip: Trip, folded: list | None = None) -> tuple | None:
     """(amount, line, price_basis): the lowest per-night price, else the lowest amount of unknown basis.
 
@@ -386,13 +400,16 @@ def room_price(lines: list, trip: Trip, folded: list | None = None) -> tuple | N
     nights = (trip.check_out - trip.check_in).days
     best = {"per_night": None, "unknown": None}
     after_other_site = False
-    for line, text in _joined_amounts(lines, _folded(lines, folded)):
+    joined = _joined_amounts(lines, _folded(lines, folded))
+    for index, (line, text) in enumerate(joined):
         label_only = bool(OTHER_SITES.search(text)) and not _amounts(text)
         skip = after_other_site or OTHER_SITES.search(text) or any(p.search(text) for p in NOT_A_ROOM_PRICE)
         after_other_site = label_only
         if skip:
             continue
         found = _line_price(text, nights)
+        if found and found[1] == "unknown" and _per_night_label(joined, index):
+            found = (found[0], "per_night")  # "THB 9,848" over "Average Per Night" (SynXis)
         if found and (best[found[1]] is None or found[0] < best[found[1]][0]):
             best[found[1]] = (found[0], line)
     for basis in ("per_night", "unknown"):
@@ -507,10 +524,17 @@ def classify(candidate: str, page: Page, trip: Trip) -> dict:
                       f"the page shows neither a price in {CURRENCY} nor a no-availability statement")
 
 
+# Paths of booking links that sell something other than a room.
+NOT_BOOKING_PATH = re.compile(r"tour|excursion|activit|\bspa\b|wedding|restaurant|dining|gift|voucher")
+# Hosts of booking engines met on hotel sites; a link to one of them wins over other booking links.
+ENGINE_HOST_HINTS = ("synxis.com", "hoteliers.guru", "minorhotels.com", "all.accor.com", "travelclick.com",
+                     "siteminder.com", "thebookingbutton.com", "simplebooking.it", "book-secure.com")
+
+
 def booking_link(page: Page) -> tuple:
     """(first booking link that is not Booking or Airbnb, [(href, text) of refused booking links])."""
     here = page.url.split("#")[0]
-    refused = []
+    refused, found = [], []
     for href, text in page.links:
         if urlsplit(href).scheme not in ("http", "https") or href.split("#")[0] == here:
             continue
@@ -520,8 +544,15 @@ def booking_link(page: Page) -> tuple:
         if refused_host(href):
             refused.append((href, text))
             continue
-        return href, refused
-    return None, refused
+        if NOT_BOOKING_PATH.search(urlsplit(href).path.lower()):
+            continue  # "Book now" on a tours or spa page books an excursion, not a room
+        found.append(href)
+    engine_hosts = {h for e in load_engines() for h in e["hosts"]} | set(ENGINE_HOST_HINTS)
+    for href in found:
+        host = (urlsplit(href).hostname or "").rstrip(".")
+        if any(host == h or host.endswith("." + h) for h in engine_hosts):
+            return href, refused
+    return (found[0] if found else None), refused
 
 
 # ---------------------------------------------------------------- known engines

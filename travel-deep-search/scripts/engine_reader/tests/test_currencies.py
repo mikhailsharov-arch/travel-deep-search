@@ -50,6 +50,39 @@ class CurrencyTest(unittest.TestCase):
         r = read("priced-thb-en.html", "EUR")
         self.assertEqual(r["kind"], "engine_unreadable")
 
+    def test_glued_amounts_and_average_per_night_label(self):
+        r = read("synxis-glued-thb.html", "THB")
+        self.assertEqual(r["kind"], "engine_price")
+        self.assertEqual((r["price"], r["price_basis"]), (8371.0, "per_night"))
+
+    def test_child_fee_is_not_a_room_price(self):
+        r = read("child-fee-no-rooms-en.html", "THB")
+        self.assertEqual(r["kind"], "engine_no_rooms")
+
+    def test_cloudflare_check_is_blocked(self):
+        r = read("cloudflare-en.html", "USD")
+        self.assertEqual(r["kind"], "engine_unreadable")
+        self.assertTrue(r["reason"].startswith("blocked"))
+
+
+class BookingLinkTest(unittest.TestCase):
+    def test_tours_link_skipped_and_engine_host_preferred(self):
+        sys.path.insert(0, str(BIN))
+        import engine_reader as er
+        page = er.page_from_html((FIX / "site-tours-then-engine.html").read_text(), "https://www.demo-resort.example/")
+        link, _ = er.booking_link(page)
+        self.assertTrue(link.startswith("https://be.synxis.com/"), link)
+
+    def test_hoteliers_guru_dated_url(self):
+        sys.path.insert(0, str(BIN))
+        import engine_reader as er
+        from datetime import date
+        trip = er.Trip(check_in=date(2027, 2, 16), check_out=date(2027, 2, 23), guests=3)
+        url = er.dated_url("https://ibe.hoteliers.guru/ibe/en/x?hotel_id=4510", trip, er.load_engines())
+        for part in ("hotel_id=4510", "check_in=2027-02-16", "check_out=2027-02-23", "total_adult%5B%5D=3",
+                     "/ibe/search-room-rate"):
+            self.assertIn(part, url)
+
 
 if __name__ == "__main__":
     unittest.main()
