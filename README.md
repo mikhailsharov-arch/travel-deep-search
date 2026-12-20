@@ -2,6 +2,13 @@
 
 Скилл Claude для глубокого подбора отелей и перелётов: многоисточниковый поиск, проверка фактов по уровням источников, стоп-факторы пляжа, слепой опросник для семьи, оценка перелётов в рублях со штрафами.
 
+## Установка в claude.ai
+
+1. Скачать [dist/travel-deep-search.zip](https://github.com/mikhailsharov-arch/travel-deep-search/raw/main/dist/travel-deep-search.zip).
+2. claude.ai → Customize → Skills → загрузить архив. В настройках должно быть включено «Code execution and file creation».
+
+Скрипты в облаке claude.ai могут не достучаться до mcp.botclaw.ru и сайтов отелей; правила скилла работают и без них.
+
 ## Установка (Claude Code на Mac)
 
 ```bash
@@ -11,7 +18,6 @@ python3 -m pip install --user playwright    # для engine_reader
 # браузер: установленный Google Chrome подхватывается сам; иначе python3 -m playwright install chromium
 ```
 
-Для claude.ai: заархивировать папку `travel-deep-search` и загрузить в Customize → Skills.
 
 ## Состав
 
